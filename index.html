@@ -1,0 +1,971 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090806">
+  <meta name="description" content="ganeshv.me — a digital portfolio currently taking shape.">
+  <title>ganeshv.me</title>
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink-0: #070706;
+      --ink-1: #0b0a08;
+      --ink-2: #11100d;
+      --gold-0: #6f5a31;
+      --gold-1: #9d8145;
+      --gold-2: #c2a86a;
+      --gold-3: #e0cc91;
+      --gold-4: #f0e2b7;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      min-height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--ink-0);
+    }
+
+    body {
+      min-height: 100svh;
+      touch-action: manipulation;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      background:
+        radial-gradient(ellipse at 50% 43%, rgba(194,168,106,.045), transparent 38%),
+        linear-gradient(145deg, #060605 0%, #0b0a08 46%, #080706 100%);
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: .22;
+      background:
+        repeating-radial-gradient(circle at 35% 42%, rgba(255,255,255,.018) 0 1px, transparent 1px 4px),
+        linear-gradient(115deg, transparent 22%, rgba(224,204,145,.014) 49%, transparent 73%);
+      mix-blend-mode: screen;
+    }
+
+    .installation {
+      position: fixed;
+      inset:
+        var(--safe-top)
+        var(--safe-right)
+        var(--safe-bottom)
+        var(--safe-left);
+      isolation: isolate;
+      overflow: hidden;
+    }
+
+    .installation::before {
+      content: "";
+      position: absolute;
+      inset: -12%;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 50% 50%, transparent 0 40%, rgba(0,0,0,.24) 68%, rgba(0,0,0,.64) 100%),
+        linear-gradient(90deg, rgba(255,255,255,.01), transparent 20%, transparent 80%, rgba(255,255,255,.01));
+    }
+
+    #atelier {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    .static-mark {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      opacity: .42;
+      background:
+        linear-gradient(90deg, transparent calc(50% - .5px), rgba(194,168,106,.045) 50%, transparent calc(50% + .5px)),
+        linear-gradient(transparent calc(50% - .5px), rgba(194,168,106,.035) 50%, transparent calc(50% + .5px));
+      mask-image: radial-gradient(circle at center, black, transparent 76%);
+    }
+
+    @media (max-width: 720px) {
+      body {
+        background:
+          radial-gradient(ellipse at 50% 46%, rgba(194,168,106,.05), transparent 42%),
+          linear-gradient(160deg, #060605 0%, #0a0907 55%, #070706 100%);
+      }
+
+      .static-mark {
+        opacity: .28;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .static-mark {
+        opacity: .36;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="installation" aria-label="A quiet digital construction environment">
+    <canvas
+      id="atelier"
+      role="img"
+      aria-label="An architectural digital structure is measured, assembled, scanned, revised, and rebuilt in a continuous cycle."
+    ></canvas>
+    <div class="static-mark" aria-hidden="true"></div>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const PHI = 1.61803398875;
+      const CYCLE_SECONDS = 28;
+      const TAU = Math.PI * 2;
+
+      const canvas = document.getElementById("atelier");
+      const ctx = canvas.getContext("2d", { alpha: true });
+
+      const state = {
+        width: 0,
+        height: 0,
+        dpr: 1,
+        scale: 1,
+        centerX: 0,
+        centerY: 0,
+        visible: true,
+        reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        compact: false,
+        pointer: {
+          x: 0,
+          y: 0,
+          targetX: 0,
+          targetY: 0,
+          active: false
+        },
+        lastFrame: performance.now(),
+        startTime: performance.now(),
+        particles: [],
+        nodes: [],
+        raf: 0
+      };
+
+      const palette = {
+        dark: [7, 7, 6],
+        bronze: [111, 90, 49],
+        antique: [157, 129, 69],
+        brass: [194, 168, 106],
+        champagne: [224, 204, 145],
+        ivory: [240, 226, 183]
+      };
+
+      const structure = {
+        beams: [
+          [-0.49, -0.27,  0.49, -0.27],
+          [-0.49,  0.27,  0.49,  0.27],
+          [-0.49, -0.27, -0.49,  0.27],
+          [ 0.49, -0.27,  0.49,  0.27],
+          [-0.18, -0.27, -0.18,  0.27],
+          [ 0.16, -0.27,  0.16,  0.27],
+          [-0.49, -0.02,  0.49, -0.02],
+          [-0.18, -0.27,  0.16, -0.02],
+          [-0.18,  0.27,  0.16, -0.02],
+          [ 0.16, -0.02,  0.49, -0.27],
+          [ 0.16, -0.02,  0.49,  0.27]
+        ],
+        modules: [
+          { x: -0.405, y: -0.145, w: 0.12, h: 0.11, depth: 0.28 },
+          { x: -0.405, y:  0.085, w: 0.12, h: 0.10, depth: 0.52 },
+          { x: -0.015, y: -0.145, w: 0.21, h: 0.10, depth: 0.71 },
+          { x: -0.015, y:  0.085, w: 0.21, h: 0.10, depth: 0.36 },
+          { x:  0.325, y:  0.000, w: 0.17, h: 0.20, depth: 0.86, reject: true }
+        ]
+      };
+
+      const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+      const mix = (a, b, t) => a + (b - a) * t;
+      const smooth = t => t * t * (3 - 2 * t);
+      const smoother = t => t * t * t * (t * (t * 6 - 15) + 10);
+      const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+      const easeInOutCubic = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const wave = (t, speed = 1, phase = 0) => Math.sin((t * speed + phase) * TAU) * .5 + .5;
+
+      function rgba(rgb, alpha) {
+        return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`;
+      }
+
+      function phase(localTime, start, duration) {
+        return clamp((localTime - start) / duration, 0, 1);
+      }
+
+      function seeded(index) {
+        const x = Math.sin(index * 91.733 + 13.37) * 43758.5453;
+        return x - Math.floor(x);
+      }
+
+      function resize() {
+        const rect = canvas.getBoundingClientRect();
+        state.width = Math.max(1, rect.width);
+        state.height = Math.max(1, rect.height);
+        state.compact = state.width < 720 || state.height < 560;
+        state.dpr = Math.min(window.devicePixelRatio || 1, state.compact ? 1.5 : 2);
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+        state.scale = Math.min(
+          state.width * (state.compact ? .84 : .66),
+          state.height * (state.compact ? .56 : .64)
+        );
+
+        state.centerX = state.width * (state.compact ? .5 : .515);
+        state.centerY = state.height * (state.compact ? .47 : .49);
+
+        state.pointer.x = state.pointer.targetX = 0;
+        state.pointer.y = state.pointer.targetY = 0;
+
+        setupParticles();
+        setupNodes();
+
+        if (state.reducedMotion) {
+          drawReducedMotion();
+        }
+      }
+
+      function setupParticles() {
+        const count = state.reducedMotion ? 0 : (state.compact ? 34 : 72);
+        state.particles = Array.from({ length: count }, (_, i) => ({
+          seed: seeded(i + 2),
+          offset: seeded(i + 17),
+          radius: mix(.55, 1.55, seeded(i + 31)),
+          lane: Math.floor(seeded(i + 49) * 5),
+          speed: mix(.45, 1.15, seeded(i + 65))
+        }));
+      }
+
+      function setupNodes() {
+        const raw = [
+          [-.49,-.27],[-.18,-.27],[.16,-.27],[.49,-.27],
+          [-.49,-.02],[-.18,-.02],[.16,-.02],[.49,-.02],
+          [-.49,.27],[-.18,.27],[.16,.27],[.49,.27],
+          [-.405,-.145],[-.405,.085],[-.015,-.145],[-.015,.085],[.325,0]
+        ];
+        state.nodes = raw.map((p, i) => ({
+          x: p[0],
+          y: p[1],
+          phase: seeded(i + 7) * TAU,
+          weight: mix(.75, 1.25, seeded(i + 21))
+        }));
+      }
+
+      function localPoint(nx, ny, depth = 0) {
+        const parallax = state.compact ? .009 : .015;
+        const px = state.pointer.x * state.scale * parallax * (1 + depth * .8);
+        const py = state.pointer.y * state.scale * parallax * (1 + depth * .8);
+        return {
+          x: state.centerX + nx * state.scale + px,
+          y: state.centerY + ny * state.scale + py
+        };
+      }
+
+      function line(x1, y1, x2, y2, color, width = 1, dash = null) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        if (dash) ctx.setLineDash(dash);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function circle(x, y, radius, fill, stroke = null, lineWidth = 1) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, TAU);
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lineWidth;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawBackground(time) {
+        ctx.clearRect(0, 0, state.width, state.height);
+
+        const grad = ctx.createRadialGradient(
+          state.centerX, state.centerY, 0,
+          state.centerX, state.centerY, Math.max(state.width, state.height) * .72
+        );
+        grad.addColorStop(0, rgba(palette.antique, .028));
+        grad.addColorStop(.45, rgba(palette.dark, 0));
+        grad.addColorStop(1, "rgba(0,0,0,.42)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        drawBlueprintGrid(time);
+        drawGoldenSpiral(time);
+      }
+
+      function drawBlueprintGrid(time) {
+        const spacing = state.compact ? 34 : 46;
+        const fade = state.reducedMotion ? .38 : (.20 + .16 * wave(time, .035));
+        const rangeX = Math.ceil(state.width / spacing) + 2;
+        const rangeY = Math.ceil(state.height / spacing) + 2;
+        const ox = (state.pointer.x * 4) % spacing;
+        const oy = (state.pointer.y * 4) % spacing;
+
+        ctx.save();
+        ctx.strokeStyle = rgba(palette.brass, .035 * fade);
+        ctx.lineWidth = 1;
+
+        for (let i = -1; i < rangeX; i++) {
+          const x = i * spacing + ox;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, state.height);
+          ctx.stroke();
+        }
+
+        for (let j = -1; j < rangeY; j++) {
+          const y = j * spacing + oy;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(state.width, y);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = rgba(palette.champagne, .03 * fade);
+        const major = spacing * 5;
+        for (let i = -1; i < Math.ceil(state.width / major) + 1; i++) {
+          const x = i * major + ox;
+          line(x, 0, x, state.height, ctx.strokeStyle, 1);
+        }
+        for (let j = -1; j < Math.ceil(state.height / major) + 1; j++) {
+          const y = j * major + oy;
+          line(0, y, state.width, y, ctx.strokeStyle, 1);
+        }
+
+        ctx.restore();
+      }
+
+      function drawGoldenSpiral(time) {
+        const alpha = state.reducedMotion ? .05 : .018 + .018 * wave(time, .025, .2);
+        const maxR = state.scale * .74;
+        ctx.save();
+        ctx.translate(
+          state.centerX + state.pointer.x * 3,
+          state.centerY + state.pointer.y * 3
+        );
+        ctx.rotate(-.22);
+        ctx.beginPath();
+
+        const turns = 2.55;
+        const steps = state.compact ? 84 : 140;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const theta = turns * TAU * t;
+          const radius = maxR * Math.pow(t, 1.8);
+          const x = Math.cos(theta) * radius;
+          const y = Math.sin(theta) * radius;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+
+        ctx.strokeStyle = rgba(palette.brass, alpha);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawDraftingField(localTime, time) {
+        const appear = smoother(phase(localTime, 0, 4.2));
+        const fade = 1 - smoother(phase(localTime, 25.8, 2.2));
+        const alpha = appear * fade;
+        if (alpha <= 0) return;
+
+        const left = localPoint(-.63, -.38);
+        const right = localPoint(.63, -.38);
+        const bottomLeft = localPoint(-.63, .38);
+        const bottomRight = localPoint(.63, .38);
+
+        const dash = state.compact ? [3, 7] : [4, 10];
+        line(left.x, left.y, right.x, right.y, rgba(palette.antique, .12 * alpha), 1, dash);
+        line(bottomLeft.x, bottomLeft.y, bottomRight.x, bottomRight.y, rgba(palette.antique, .12 * alpha), 1, dash);
+        line(left.x, left.y, bottomLeft.x, bottomLeft.y, rgba(palette.antique, .08 * alpha), 1, dash);
+        line(right.x, right.y, bottomRight.x, bottomRight.y, rgba(palette.antique, .08 * alpha), 1, dash);
+
+        const tickCount = state.compact ? 14 : 22;
+        for (let i = 0; i <= tickCount; i++) {
+          const t = i / tickCount;
+          const x = mix(left.x, right.x, t);
+          const major = i % 5 === 0;
+          const len = major ? 9 : 4;
+          line(x, left.y - len, x, left.y + len, rgba(palette.champagne, (major ? .22 : .10) * alpha), 1);
+          line(x, bottomLeft.y - len, x, bottomLeft.y + len, rgba(palette.champagne, (major ? .18 : .08) * alpha), 1);
+        }
+
+        const verticalTicks = state.compact ? 8 : 12;
+        for (let i = 0; i <= verticalTicks; i++) {
+          const t = i / verticalTicks;
+          const y = mix(left.y, bottomLeft.y, t);
+          const major = i % 4 === 0;
+          const len = major ? 9 : 4;
+          line(left.x - len, y, left.x + len, y, rgba(palette.champagne, (major ? .2 : .09) * alpha), 1);
+          line(right.x - len, y, right.x + len, y, rgba(palette.champagne, (major ? .16 : .07) * alpha), 1);
+        }
+
+        const orbit = time * .17;
+        const orbitPoint = localPoint(
+          Math.cos(orbit) * .61,
+          Math.sin(orbit * .79) * .34,
+          .8
+        );
+        circle(orbitPoint.x, orbitPoint.y, 2.1, rgba(palette.ivory, .5 * alpha));
+        circle(orbitPoint.x, orbitPoint.y, 8, null, rgba(palette.brass, .12 * alpha));
+      }
+
+      function drawActivationPoints(localTime, time) {
+        const appear = smoother(phase(localTime, .45, 2.8));
+        const fade = 1 - smoother(phase(localTime, 5.1, 1.6));
+        const alpha = appear * fade;
+        if (alpha <= 0) return;
+
+        const points = [
+          [-.49,-.27],[-.18,-.27],[.16,-.27],[.49,-.27],
+          [.49,.27],[.16,.27],[-.18,.27],[-.49,.27]
+        ];
+
+        points.forEach((point, index) => {
+          const stagger = clamp((localTime - .35 - index * .16) / 1.1, 0, 1);
+          if (stagger <= 0) return;
+          const p = localPoint(point[0], point[1], .35);
+          const pulse = .5 + .5 * Math.sin(time * 2.1 + index * .72);
+          const radius = (state.compact ? 8 : 11) + pulse * 4;
+          circle(p.x, p.y, 1.5 + pulse * .7, rgba(palette.ivory, .72 * alpha * stagger));
+          circle(p.x, p.y, radius, null, rgba(palette.brass, .12 * alpha * stagger));
+
+          if (index > 0) {
+            const previous = localPoint(points[index - 1][0], points[index - 1][1], .35);
+            line(previous.x, previous.y, p.x, p.y, rgba(palette.antique, .075 * alpha * stagger), 1, [2, 8]);
+          }
+        });
+      }
+
+      function drawProgressiveBeam(beam, progress, alpha, width = 1.1) {
+        const a = localPoint(beam[0], beam[1], .2);
+        const b = localPoint(beam[2], beam[3], .2);
+        const px = mix(a.x, b.x, progress);
+        const py = mix(a.y, b.y, progress);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(px, py);
+        ctx.strokeStyle = rgba(palette.brass, .7 * alpha);
+        ctx.lineWidth = width;
+        ctx.shadowColor = rgba(palette.brass, .18 * alpha);
+        ctx.shadowBlur = 7;
+        ctx.stroke();
+        ctx.restore();
+
+        if (progress > .01 && progress < .995) {
+          circle(px, py, state.compact ? 2 : 2.5, rgba(palette.ivory, .85 * alpha));
+          circle(px, py, state.compact ? 7 : 9, null, rgba(palette.brass, .16 * alpha));
+        }
+      }
+
+      function drawStructure(localTime, time) {
+        const intro = smoother(phase(localTime, 3.4, 7));
+        const outro = 1 - smoother(phase(localTime, 25.9, 2));
+        const alpha = intro * outro;
+        if (alpha <= 0) return;
+
+        structure.beams.forEach((beam, index) => {
+          const stagger = index * .035;
+          const p = clamp((intro - stagger) / (1 - stagger), 0, 1);
+          drawProgressiveBeam(beam, easeOutCubic(p), alpha, index < 4 ? 1.3 : 1);
+        });
+
+        drawStructureDepth(alpha, time);
+        drawNodes(alpha, time);
+      }
+
+      function drawStructureDepth(alpha, time) {
+        const offsetX = state.scale * (state.compact ? .018 : .024);
+        const offsetY = -offsetX * .62;
+        const corners = [
+          localPoint(-.49,-.27), localPoint(.49,-.27),
+          localPoint(.49,.27), localPoint(-.49,.27)
+        ];
+
+        ctx.save();
+        ctx.strokeStyle = rgba(palette.bronze, .22 * alpha);
+        ctx.lineWidth = 1;
+
+        corners.forEach(p => {
+          line(p.x, p.y, p.x + offsetX, p.y + offsetY, ctx.strokeStyle, 1);
+        });
+
+        ctx.beginPath();
+        ctx.moveTo(corners[0].x + offsetX, corners[0].y + offsetY);
+        ctx.lineTo(corners[1].x + offsetX, corners[1].y + offsetY);
+        ctx.lineTo(corners[2].x + offsetX, corners[2].y + offsetY);
+        ctx.stroke();
+
+        const glint = wave(time, .07);
+        const gx = mix(corners[0].x, corners[1].x, glint);
+        line(gx, corners[0].y + offsetY, gx + 22, corners[0].y + offsetY, rgba(palette.ivory, .16 * alpha), 1);
+        ctx.restore();
+      }
+
+      function drawNodes(alpha, time) {
+        state.nodes.forEach((node, index) => {
+          const p = localPoint(node.x, node.y, .45);
+          const pulse = .62 + .38 * Math.sin(time * .9 + node.phase);
+          const near = pointerInfluence(p.x, p.y, state.compact ? 85 : 120);
+          const radius = (state.compact ? 1.25 : 1.55) * node.weight + near * 1.4;
+          circle(p.x, p.y, radius, rgba(palette.champagne, (.35 + .3 * pulse + .2 * near) * alpha));
+          if ((index + Math.floor(time)) % 5 === 0) {
+            circle(p.x, p.y, 5 + near * 5, null, rgba(palette.antique, .08 * alpha));
+          }
+        });
+      }
+
+      function pointerInfluence(x, y, radius) {
+        if (!state.pointer.active) return 0;
+        const px = state.width * (.5 + state.pointer.x * .5);
+        const py = state.height * (.5 + state.pointer.y * .5);
+        const d = Math.hypot(x - px, y - py);
+        return clamp(1 - d / radius, 0, 1);
+      }
+
+      function drawModules(localTime, time) {
+        const assemble = phase(localTime, 9.4, 6);
+        const structureFade = 1 - smoother(phase(localTime, 25.9, 2));
+        if (assemble <= 0 || structureFade <= 0) return;
+
+        structure.modules.forEach((module, index) => {
+          const stagger = index * .12;
+          const p = clamp((assemble - stagger) / (1 - stagger), 0, 1);
+          if (p <= 0) return;
+
+          let moduleAlpha = easeOutCubic(p) * structureFade;
+          let shiftX = 0;
+          let shiftY = 0;
+          let rotation = 0;
+          let rejectAmount = 0;
+
+          if (module.reject) {
+            rejectAmount = smoother(phase(localTime, 20.8, 3.7));
+            moduleAlpha *= 1 - .68 * rejectAmount;
+            shiftX = rejectAmount * state.scale * .18;
+            shiftY = rejectAmount * state.scale * -.08;
+            rotation = rejectAmount * .16;
+          }
+
+          const center = localPoint(module.x, module.y, module.depth);
+          const w = module.w * state.scale;
+          const h = module.h * state.scale;
+          const startOffsetX = (index % 2 ? -1 : 1) * state.scale * .09 * (1 - easeOutCubic(p));
+          const startOffsetY = state.scale * .08 * (1 - easeOutCubic(p));
+
+          ctx.save();
+          ctx.translate(center.x + startOffsetX + shiftX, center.y + startOffsetY + shiftY);
+          ctx.rotate(rotation);
+
+          const fill = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+          fill.addColorStop(0, rgba(palette.antique, .11 * moduleAlpha));
+          fill.addColorStop(.55, rgba(palette.brass, .045 * moduleAlpha));
+          fill.addColorStop(1, rgba(palette.bronze, .08 * moduleAlpha));
+
+          ctx.fillStyle = fill;
+          ctx.strokeStyle = rgba(palette.champagne, (.30 + .1 * wave(time, .06, index)) * moduleAlpha);
+          ctx.lineWidth = 1;
+          ctx.fillRect(-w / 2, -h / 2, w, h);
+          ctx.strokeRect(-w / 2, -h / 2, w, h);
+
+          const inset = Math.max(5, Math.min(w, h) * .16);
+          ctx.strokeStyle = rgba(palette.antique, .10 * moduleAlpha);
+          ctx.strokeRect(-w / 2 + inset, -h / 2 + inset, w - inset * 2, h - inset * 2);
+
+          const slotCount = state.compact ? 2 : 3;
+          for (let s = 0; s < slotCount; s++) {
+            const sy = -h * .22 + s * h * .22;
+            line(
+              -w * .32, sy,
+              -w * (.05 - s * .06), sy,
+              rgba(palette.champagne, .16 * moduleAlpha),
+              1
+            );
+          }
+
+          ctx.restore();
+
+          if (module.reject && rejectAmount > .05) {
+            drawRejectedFragments(center.x + shiftX, center.y + shiftY, rejectAmount);
+          }
+        });
+      }
+
+      function drawRejectedFragments(x, y, amount) {
+        const count = state.compact ? 6 : 11;
+        for (let i = 0; i < count; i++) {
+          const angle = seeded(i + 120) * TAU;
+          const distance = amount * state.scale * mix(.035, .12, seeded(i + 140));
+          const fx = x + Math.cos(angle) * distance;
+          const fy = y + Math.sin(angle) * distance - amount * state.scale * .035;
+          const alpha = (1 - amount) * .25 + .12;
+          circle(fx, fy, mix(.5, 1.3, seeded(i + 155)), rgba(palette.brass, alpha));
+        }
+      }
+
+      function drawNextIteration(localTime, time) {
+        const emerge = smoother(phase(localTime, 23.0, 2.7));
+        const fade = 1 - smoother(phase(localTime, 26.45, 1.45));
+        const alpha = emerge * fade;
+        if (alpha <= 0) return;
+
+        const center = localPoint(-.035, .01, .62);
+        const width = state.scale * .57;
+        const height = width / PHI;
+        const rotation = mix(-.045, .018, emerge);
+
+        ctx.save();
+        ctx.translate(center.x, center.y);
+        ctx.rotate(rotation);
+
+        const arrival = easeOutCubic(emerge);
+        const inset = width * .095 * (1 - arrival);
+        ctx.strokeStyle = rgba(palette.champagne, .33 * alpha);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-width / 2 + inset, -height / 2 + inset, width - inset * 2, height - inset * 2);
+
+        const phiSplit = width * (.5 - 1 / (2 * PHI));
+        line(-phiSplit, -height / 2, -phiSplit, height / 2, rgba(palette.brass, .22 * alpha), 1);
+        line(width * .13, -height / 2, width * .13, height / 2, rgba(palette.brass, .18 * alpha), 1);
+        line(-width / 2, height * .08, width / 2, height * .08, rgba(palette.brass, .19 * alpha), 1);
+
+        const movingJoint = mix(-width * .31, width * .30, smoother(phase(localTime, 24.0, 2.2)));
+        circle(movingJoint, height * .08, 2.1, rgba(palette.ivory, .7 * alpha));
+        circle(movingJoint, height * .08, 9, null, rgba(palette.brass, .12 * alpha));
+
+        const facetAlpha = .055 * alpha;
+        ctx.fillStyle = rgba(palette.antique, facetAlpha);
+        ctx.fillRect(-width * .42, -height * .34, width * .17, height * .27);
+        ctx.fillRect(-width * .14, -height * .34, width * .22, height * .27);
+        ctx.fillRect(width * .21, -height * .34, width * .21, height * .62);
+        ctx.fillRect(-width * .42, height * .19, width * .50, height * .15);
+
+        ctx.restore();
+
+        const satellite = localPoint(.43, -.31, .8);
+        const orbit = time * .55;
+        circle(satellite.x, satellite.y, 2.2, rgba(palette.champagne, .5 * alpha));
+        circle(
+          satellite.x + Math.cos(orbit) * 12,
+          satellite.y + Math.sin(orbit) * 12,
+          1.2,
+          rgba(palette.brass, .42 * alpha)
+        );
+      }
+
+      function drawInstrument(localTime, time) {
+        const active = smoother(phase(localTime, 5.8, 3));
+        const fade = 1 - smoother(phase(localTime, 25.4, 2.2));
+        const alpha = active * fade;
+        if (alpha <= 0) return;
+
+        const pathT = (localTime - 5.8) / 19.4;
+        const eased = clamp(pathT, 0, 1);
+        const theta = eased * TAU * 1.36 - 1.2;
+        const radiusX = state.scale * (state.compact ? .42 : .58);
+        const radiusY = state.scale * (state.compact ? .30 : .35);
+
+        let x = state.centerX + Math.cos(theta) * radiusX + state.pointer.x * 7;
+        let y = state.centerY + Math.sin(theta * .93) * radiusY + state.pointer.y * 7;
+
+        const targetSequence = [
+          [-.49,-.27],[-.18,-.27],[.16,-.02],[.49,.27],[.16,.27],[-.18,.27],[-.49,-.02]
+        ];
+        const targetIndex = Math.min(targetSequence.length - 1, Math.floor(eased * targetSequence.length));
+        const target = localPoint(targetSequence[targetIndex][0], targetSequence[targetIndex][1], .4);
+
+        const armX = mix(x, target.x, .28);
+        const armY = mix(y, target.y, .28);
+
+        ctx.save();
+        ctx.lineCap = "round";
+
+        line(x, y, armX, armY, rgba(palette.antique, .28 * alpha), 1);
+        line(armX, armY, target.x, target.y, rgba(palette.brass, .14 * alpha), 1, [3, 7]);
+
+        circle(x, y, state.compact ? 11 : 14, rgba(palette.dark, .94), rgba(palette.champagne, .44 * alpha), 1);
+        circle(x, y, state.compact ? 4 : 5, rgba(palette.brass, .52 * alpha));
+        circle(x, y, state.compact ? 21 : 26, null, rgba(palette.antique, .08 * alpha), 1);
+
+        const tipAngle = Math.atan2(target.y - armY, target.x - armX);
+        ctx.translate(target.x, target.y);
+        ctx.rotate(tipAngle);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-14, -5);
+        ctx.lineTo(-14, 5);
+        ctx.closePath();
+        ctx.fillStyle = rgba(palette.champagne, .58 * alpha);
+        ctx.fill();
+        ctx.restore();
+
+        const contactPulse = wave(time, .45);
+        circle(target.x, target.y, 3 + contactPulse * 2, rgba(palette.ivory, .65 * alpha));
+        circle(target.x, target.y, 9 + contactPulse * 5, null, rgba(palette.brass, .12 * alpha));
+      }
+
+      function drawScan(localTime, time) {
+        const scan = phase(localTime, 16.1, 5);
+        if (scan <= 0 || scan >= 1) return;
+
+        const eased = easeInOutCubic(scan);
+        const left = localPoint(-.54, -.31);
+        const right = localPoint(.54, .31);
+        const y = mix(left.y, right.y, eased);
+        const x1 = localPoint(-.54, 0).x;
+        const x2 = localPoint(.54, 0).x;
+
+        const glow = ctx.createLinearGradient(x1, 0, x2, 0);
+        glow.addColorStop(0, rgba(palette.brass, 0));
+        glow.addColorStop(.18, rgba(palette.brass, .14));
+        glow.addColorStop(.5, rgba(palette.ivory, .48));
+        glow.addColorStop(.82, rgba(palette.brass, .14));
+        glow.addColorStop(1, rgba(palette.brass, 0));
+
+        ctx.save();
+        ctx.strokeStyle = glow;
+        ctx.lineWidth = state.compact ? 1 : 1.25;
+        ctx.shadowColor = rgba(palette.brass, .22);
+        ctx.shadowBlur = 9;
+        ctx.beginPath();
+        ctx.moveTo(x1, y);
+        ctx.lineTo(x2, y);
+        ctx.stroke();
+        ctx.restore();
+
+        const band = ctx.createLinearGradient(0, y - 26, 0, y + 26);
+        band.addColorStop(0, rgba(palette.brass, 0));
+        band.addColorStop(.5, rgba(palette.brass, .025));
+        band.addColorStop(1, rgba(palette.brass, 0));
+        ctx.fillStyle = band;
+        ctx.fillRect(x1, y - 26, x2 - x1, 52);
+
+        const sampled = state.nodes.filter((_, index) => index % 2 === Math.floor(time * 2) % 2);
+        sampled.forEach(node => {
+          const p = localPoint(node.x, node.y);
+          if (Math.abs(p.y - y) < 22) {
+            circle(p.x, p.y, 8, null, rgba(palette.champagne, .25));
+          }
+        });
+      }
+
+      function drawParticles(localTime, time) {
+        if (state.reducedMotion) return;
+
+        const intensity =
+          .15 +
+          .55 * smoother(phase(localTime, 7.5, 5)) *
+          (1 - .55 * smoother(phase(localTime, 23.5, 3.4)));
+
+        ctx.save();
+        for (let i = 0; i < state.particles.length; i++) {
+          const particle = state.particles[i];
+          const path = (time * .022 * particle.speed + particle.offset) % 1;
+          const laneY = (particle.lane - 2) * state.scale * .08;
+          const x = state.centerX + mix(-.62, .62, path) * state.scale;
+          const sin = Math.sin(path * TAU * 2 + particle.seed * TAU);
+          const y = state.centerY + laneY + sin * state.scale * .025;
+          const edgeFade = Math.sin(path * Math.PI);
+          const alpha = intensity * edgeFade * mix(.08, .3, particle.seed);
+
+          circle(
+            x + state.pointer.x * 5 * particle.seed,
+            y + state.pointer.y * 3 * particle.seed,
+            particle.radius,
+            rgba(palette.brass, alpha)
+          );
+        }
+        ctx.restore();
+      }
+
+      function drawCalibrationArcs(localTime, time) {
+        const appear = smoother(phase(localTime, 12.2, 3.2));
+        const fade = 1 - smoother(phase(localTime, 24.8, 2.6));
+        const alpha = appear * fade;
+        if (alpha <= 0) return;
+
+        const center = localPoint(.16, -.02, .5);
+        const radius = state.scale * (state.compact ? .15 : .18);
+
+        ctx.save();
+        ctx.translate(center.x, center.y);
+        ctx.rotate(time * .08);
+
+        for (let i = 0; i < 3; i++) {
+          const r = radius * (1 - i * .19);
+          const start = -Math.PI * .75 + i * .45;
+          const end = start + Math.PI * mix(.42, .72, i / 2);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, start, end);
+          ctx.strokeStyle = rgba(
+            i === 0 ? palette.antique : palette.brass,
+            (.14 - i * .025) * alpha
+          );
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function drawReflection(time) {
+        const sweep = (time * .035) % 1;
+        const x = mix(state.width * .18, state.width * .82, sweep);
+        const width = state.compact ? 90 : 150;
+        const grad = ctx.createLinearGradient(x - width, 0, x + width, 0);
+        grad.addColorStop(0, rgba(palette.champagne, 0));
+        grad.addColorStop(.5, rgba(palette.champagne, .012));
+        grad.addColorStop(1, rgba(palette.champagne, 0));
+        ctx.fillStyle = grad;
+        ctx.fillRect(x - width, 0, width * 2, state.height);
+      }
+
+      function drawReducedMotion() {
+        drawBackground(0);
+        drawDraftingField(8, 0);
+        structure.beams.forEach(beam => drawProgressiveBeam(beam, 1, .82, 1.1));
+        drawStructureDepth(.8, 0);
+        drawNodes(.78, 0);
+        structure.modules.forEach(module => {
+          const center = localPoint(module.x, module.y, module.depth);
+          const w = module.w * state.scale;
+          const h = module.h * state.scale;
+          ctx.fillStyle = rgba(palette.antique, .08);
+          ctx.strokeStyle = rgba(palette.champagne, .28);
+          ctx.lineWidth = 1;
+          ctx.fillRect(center.x - w / 2, center.y - h / 2, w, h);
+          ctx.strokeRect(center.x - w / 2, center.y - h / 2, w, h);
+        });
+        drawCalibrationArcs(14.8, 0);
+      }
+
+      function updatePointer() {
+        const easing = state.compact ? .055 : .075;
+        state.pointer.x += (state.pointer.targetX - state.pointer.x) * easing;
+        state.pointer.y += (state.pointer.targetY - state.pointer.y) * easing;
+      }
+
+      function render(now) {
+        state.raf = requestAnimationFrame(render);
+        if (!state.visible || state.reducedMotion) return;
+
+        const dt = Math.min((now - state.lastFrame) / 1000, .05);
+        state.lastFrame = now;
+        updatePointer(dt);
+
+        const elapsed = (now - state.startTime) / 1000;
+        const localTime = elapsed % CYCLE_SECONDS;
+
+        drawBackground(elapsed);
+        drawReflection(elapsed);
+        drawDraftingField(localTime, elapsed);
+        drawActivationPoints(localTime, elapsed);
+        drawParticles(localTime, elapsed);
+        drawStructure(localTime, elapsed);
+        drawModules(localTime, elapsed);
+        drawNextIteration(localTime, elapsed);
+        drawCalibrationArcs(localTime, elapsed);
+        drawScan(localTime, elapsed);
+        drawInstrument(localTime, elapsed);
+      }
+
+      function onPointerMove(event) {
+        state.pointer.active = true;
+        state.pointer.targetX = clamp((event.clientX / state.width - .5) * 2, -1, 1);
+        state.pointer.targetY = clamp((event.clientY / state.height - .5) * 2, -1, 1);
+      }
+
+      function onPointerLeave() {
+        state.pointer.active = false;
+        state.pointer.targetX = 0;
+        state.pointer.targetY = 0;
+      }
+
+      function onTouch(event) {
+        const touch = event.touches && event.touches[0];
+        if (!touch) return;
+        onPointerMove(touch);
+      }
+
+      function onOrientation(event) {
+        if (!state.compact || event.gamma == null || event.beta == null) return;
+        state.pointer.active = true;
+        state.pointer.targetX = clamp(event.gamma / 35, -1, 1) * .38;
+        state.pointer.targetY = clamp((event.beta - 45) / 45, -1, 1) * .24;
+      }
+
+      function onVisibilityChange() {
+        state.visible = !document.hidden;
+        state.lastFrame = performance.now();
+      }
+
+      function onMotionPreferenceChange(event) {
+        state.reducedMotion = event.matches;
+        cancelAnimationFrame(state.raf);
+        resize();
+        if (!state.reducedMotion) {
+          state.startTime = performance.now();
+          state.lastFrame = state.startTime;
+          state.raf = requestAnimationFrame(render);
+        }
+      }
+
+      const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      motionQuery.addEventListener?.("change", onMotionPreferenceChange);
+
+      window.addEventListener("resize", resize, { passive: true });
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      window.addEventListener("pointerleave", onPointerLeave, { passive: true });
+      window.addEventListener("touchmove", onTouch, { passive: true });
+      window.addEventListener("deviceorientation", onOrientation, { passive: true });
+      document.addEventListener("visibilitychange", onVisibilityChange);
+
+      resize();
+
+      if (!state.reducedMotion) {
+        state.raf = requestAnimationFrame(render);
+      }
+    })();
+  </script>
+</body>
+</html>
